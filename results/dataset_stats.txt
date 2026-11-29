@@ -1,0 +1,48 @@
+== Dataset pu-spr07-cs ==
+slotsPerDay=288 (1 slot = 5 menit), nrDays=7, panjang bitstring dates=149
+
+-- Kelas --
+Total kelas di XML              : 346
+  committed=false (masalah CS)  : 93
+    dioptimasi (>1 kandidat)    : 91
+    kandidat tunggal (tetap)    : 2  ids=['562', '568']
+  committed=true (tetap)        : 253
+Total tetap                     : 255
+Dimensi D = 2 x 91            : 182
+
+-- Kandidat per kelas yang dioptimasi --
+Kandidat waktu (setelah dedup)  : 7–42
+  kelas dengan >1 kandidat waktu: 91
+Kandidat ruang                  : 1–5
+  kelas dengan >1 kandidat ruang: 26
+  kelas tanpa kebutuhan ruang   : 15
+Distribusi (K_waktu>1, K_ruang>1): {(True, False): 65, (True, True): 26}
+
+-- Ruang --
+Ruang di XML                    : 62, kapasitas 17–474
+Ruang kandidat kelas dioptimasi : 12, kapasitas 17–61
+Ruang dipakai kelas tetap       : 48, kapasitas 44–474
+Irisan ruang opt ∩ tetap        : 0
+Ruang dengan <sharing> pattern  : ['152', '153', '154', '159']
+Kelas tetap dengan nrRooms>1    : 4
+
+-- Dosen --
+Dosen unik                      : 31
+Kelas dioptimasi punya dosen    : 32 / 91
+Kelas tetap punya dosen         : 1 / 255
+Dosen dengan >1 kelas           : {141: 2, 154: 2}
+Dosen yang muncul di opt & tetap: 1
+
+-- Mahasiswa --
+Mahasiswa                       : 725
+Permintaan offering             : 992 (offering unik 27)
+Pendaftaran kelas (<class>)     : 1821
+  ke kelas dioptimasi           : 0
+
+-- Waktu --
+Pola hari                       : {'0000100': 303, '1010100': 280, '0101000': 239, '0001000': 200, '0100000': 182, '0010000': 154, '1000000': 127, '1010000': 36, '0010100': 10, '1000100': 2, '1101100': 1}
+Panjang (slot)                  : {12: 586, 24: 732, 18: 211, 36: 4, 22: 1}
+Pola dates unik                 : 2
+
+-- Group constraints (tidak masuk fitness) --
+{'DIFF_TIME': 12, 'PRECEDENCE': 12, 'SAME_STUDENTS': 50, 'SPREAD': 16, 'CLASS_LIMIT': 1}

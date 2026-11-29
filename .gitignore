@@ -1,0 +1,18 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Data unduhan (bisa diunduh ulang lewat scripts/01_download.py)
+data/raw/
+data/processed/
+
+# Jupyter / pytest
+.ipynb_checkpoints/
+.pytest_cache/

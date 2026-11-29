@@ -1,0 +1,10 @@
+{
+  "variant": "mipso",
+  "M": 15,
+  "seed": 1016,
+  "best_F": 1.0,
+  "C1": 0,
+  "C2": 0,
+  "iterations": 66,
+  "rule": "F tertinggi, lalu iterasi paling sedikit, lalu M & seed terkecil"
+}

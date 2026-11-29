@@ -1,0 +1,52 @@
+# Semua parameter project. Jangan taruh angka ajaib di kode.
+
+data:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  instance_xml: pu-spr07-cs.xml        # input masalah
+  solution_xml: pu-spr07-cs-cs.xml     # solusi committed UniTime (validasi)
+  sources:
+    # Input data (format UniTime v2.3)
+    - url: https://www.unitime.org/data/pu-spr07-cs.zip
+      zip_name: pu-spr07-cs.zip
+    # Committed solution (opsional, untuk cek parser)
+    - url: https://www.unitime.org/data/pu-spr07-cs-cs.zip
+      zip_name: pu-spr07-cs-cs.zip
+  download_timeout_s: 60
+
+mipso:
+  variant: mipso        # mipso (default, constriction tanpa w) | ppt_w (pembanding)
+  c1: 2.05
+  c2: 2.05
+  w: 0.7                # hanya dipakai variant ppt_w
+  T_max: 1000
+  v_init_low: -1.0
+  v_init_high: 1.0
+
+experiment:
+  variants: [mipso, ppt_w]   # semua varian yang dijalankan di eksperimen penuh
+  M_list: [5, 10, 15, 20]
+  n_seeds: 30
+  seed_base: 1000            # seed run ke-i = seed_base + i (sama untuk semua M & varian)
+  best_schedule_variant: mipso
+
+# Demo alur MIPSO di notebook (instance mini dari src/mipso_uctp/demo.py)
+demo:
+  M: 3            # minimal 2 supaya gbest bisa berbeda dari pbest partikel yang dilacak
+  seed: 27        # dipilih supaya demo butuh beberapa iterasi sebelum F = 1
+  particle: 0     # partikel yang dilacak
+
+# Waktu komputasi paper acuan (Swari dkk. 2022), hanya untuk pembanding pola
+paper:
+  M: [5, 10, 15, 20]
+  time_s: [190.281, 281.447, 371.997, 461.772]
+
+figures:
+  dpi: 150
+  colors:                    # palet kategorikal tervalidasi (dataviz skill, slot 1-3)
+    mipso: "#257de0"
+    ppt_w: "#f47230"
+    paper: "#00b894"
+
+results:
+  dir: results

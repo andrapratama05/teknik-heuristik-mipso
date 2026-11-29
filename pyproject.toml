@@ -1,0 +1,26 @@
+[project]
+name = "mipso-uctp"
+version = "0.1.0"
+description = "Rekonstruksi MIPSO untuk penjadwalan mata kuliah (Purdue pu-spr07-cs)"
+readme = "README.md"
+authors = [
+    { name = "Andra Pratama", email = "andrapratama050205@gmail.com" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.1",
+    "pyyaml>=6.0.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "jupyter>=1.1.1",
+    "pytest>=9.2.0",
+]

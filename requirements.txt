@@ -1,0 +1,8 @@
+numpy
+pandas
+matplotlib
+pyyaml
+pytest
+# dev, hanya untuk notebook presentasi
+jupyter
+ipykernel

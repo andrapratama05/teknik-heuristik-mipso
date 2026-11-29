@@ -1,0 +1,159 @@
+"""Loop varian x M x seed, simpan hasil ke results/.
+
+Output:
+- runs.csv            : satu baris per run
+- summary.csv         : ringkasan per (varian, M)
+- convergence/*.npz   : kurva per run (best F dan C1 + C2 gbest per iterasi)
+- best_schedule.csv   : jadwal gbest terbaik (+ best_schedule_meta.json)
+- env.txt             : spesifikasi mesin
+
+Kurva di npz dipadding sampai T_max + 1 dengan nilai terakhir: setelah berhenti,
+gbest memang tidak berubah lagi, jadi padding ini tidak mengarang data.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import sys
+
+import numpy as np
+import pandas as pd
+
+from . import PROJECT_ROOT
+from .mipso import run_mipso
+from .parser import parse_xml
+from .problem import Problem
+
+RUN_COLUMNS = ["variant", "M", "seed", "success", "best_F", "C1", "C2", "iterations", "time_s"]
+
+
+# ------------------------------------------------------------------ env
+def _cpu_name() -> str:
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+                return winreg.QueryValueEx(k, "ProcessorNameString")[0].strip()
+        except OSError:
+            pass
+    if os.path.exists("/proc/cpuinfo"):
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    return line.split(":", 1)[1].strip()
+    return platform.processor() or "unknown"
+
+
+def _ram_gb() -> str:
+    if sys.platform == "win32":
+        import ctypes
+
+        class MEMSTAT(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("sullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = MEMSTAT()
+        m.dwLength = ctypes.sizeof(MEMSTAT)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            return f"{m.ullTotalPhys / 2**30:.1f} GB"
+    if hasattr(os, "sysconf") and "SC_PHYS_PAGES" in os.sysconf_names:
+        return f"{os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2**30:.1f} GB"
+    return "unknown"
+
+
+def write_env(path) -> None:
+    import matplotlib
+    lines = [
+        f"OS        : {platform.platform()}",
+        f"CPU       : {_cpu_name()}",
+        f"CPU cores : {os.cpu_count()} (logical)",
+        f"RAM       : {_ram_gb()}",
+        f"Python    : {sys.version.split()[0]} ({platform.python_implementation()})",
+        f"numpy     : {np.__version__}",
+        f"pandas    : {pd.__version__}",
+        f"matplotlib: {matplotlib.__version__}",
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ------------------------------------------------------------------ ringkasan
+def summarize(runs: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for (variant, M), g in runs.groupby(["variant", "M"], sort=False):
+        ok = g[g.success]
+        rows.append({
+            "variant": variant, "M": M, "n_runs": len(g),
+            "success_rate": g.success.mean(),
+            "iter_mean": g.iterations.mean(), "iter_std": g.iterations.std(ddof=1),
+            "iter_median": g.iterations.median(),
+            "iter_success_median": ok.iterations.median() if len(ok) else np.nan,
+            "time_mean_s": g.time_s.mean(), "time_std_s": g.time_s.std(ddof=1),
+            "time_median_s": g.time_s.median(),
+            "time_per_iter_ms": (g.time_s / g.iterations.clip(lower=1)).mean() * 1e3,
+            "best_F_mean": g.best_F.mean(),
+            "C_final_mean": (g.C1 + g.C2).mean(),
+            "C_final_max": (g.C1 + g.C2).max(),
+        })
+    return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------------------ utama
+def run_experiments(cfg: dict) -> pd.DataFrame:
+    exp, params = cfg["experiment"], cfg["mipso"]
+    out = PROJECT_ROOT / cfg["results"]["dir"]
+    (out / "convergence").mkdir(parents=True, exist_ok=True)
+    write_env(out / "env.txt")
+
+    inst = parse_xml(PROJECT_ROOT / cfg["data"]["raw_dir"] / cfg["data"]["instance_xml"])
+    problem = Problem.from_instance(inst)
+    seeds = [exp["seed_base"] + i for i in range(exp["n_seeds"])]
+    T = int(params["T_max"])
+
+    records, best = [], None
+    for variant in exp["variants"]:
+        for M in exp["M_list"]:
+            hist_F = np.empty((len(seeds), T + 1))
+            hist_C = np.empty((len(seeds), T + 1), dtype=np.int64)
+            best_t = np.empty((len(seeds), problem.n), dtype=np.int64)
+            best_r = np.empty((len(seeds), problem.n), dtype=np.int64)
+            for k, seed in enumerate(seeds):
+                r = run_mipso(problem, M, seed, {**params, "variant": variant})
+                L = len(r.hist_F)
+                hist_F[k, :L], hist_F[k, L:] = r.hist_F, r.hist_F[-1]
+                hist_C[k, :L], hist_C[k, L:] = r.hist_C, r.hist_C[-1]
+                best_t[k], best_r[k] = r.best_t, r.best_r
+                records.append({c: getattr(r, c) for c in RUN_COLUMNS})
+                if variant == exp["best_schedule_variant"]:
+                    key = (-r.best_F, r.iterations, M, seed)
+                    if best is None or key < best[0]:
+                        best = (key, r)
+            np.savez_compressed(out / "convergence" / f"{variant}_M{M}.npz",
+                                seeds=np.array(seeds), hist_F=hist_F, hist_C=hist_C,
+                                iterations=np.array([rec["iterations"] for rec in records[-len(seeds):]]),
+                                best_t=best_t, best_r=best_r)
+            g = pd.DataFrame(records[-len(seeds):])
+            print(f"[{variant:5s} M={M:2d}] success {g.success.sum():2d}/{len(g)}  "
+                  f"iter median {g.iterations.median():6.0f}  time mean {g.time_s.mean():.3f}s")
+
+    runs = pd.DataFrame(records, columns=RUN_COLUMNS)
+    runs.to_csv(out / "runs.csv", index=False)
+    summary = summarize(runs)
+    summary.to_csv(out / "summary.csv", index=False, float_format="%.6g")
+
+    if best is not None:
+        r = best[1]
+        pd.DataFrame(problem.schedule_rows(r.best_t, r.best_r, inst.slots_per_day)).to_csv(
+            out / "best_schedule.csv", index=False)
+        meta = {"variant": r.variant, "M": r.M, "seed": r.seed, "best_F": r.best_F,
+                "C1": r.C1, "C2": r.C2, "iterations": r.iterations,
+                "rule": "F tertinggi, lalu iterasi paling sedikit, lalu M & seed terkecil"}
+        (out / "best_schedule_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    print(f"[tersimpan] {len(runs)} run -> {(out / 'runs.csv').relative_to(PROJECT_ROOT)}, summary.csv, "
+          f"convergence/, best_schedule.csv, env.txt")
+    return runs
