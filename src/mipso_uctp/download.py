@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import PROJECT_ROOT, load_config
+from . import PROJECT_ROOT, load_config, display_path
 
 
 def _download(url: str, dest: Path, timeout: float) -> None:
@@ -61,5 +61,5 @@ def download_all(cfg: dict | None = None) -> list[Path]:
                 continue
         files += _safe_extract(zip_path, raw_dir)
     for p in files:
-        print(f"  -> {p.relative_to(PROJECT_ROOT)}")
+        print(f"  -> {display_path(p)}")
     return files

@@ -7,8 +7,9 @@ import io
 from collections import Counter
 from contextlib import redirect_stdout
 
-from . import PROJECT_ROOT
+from . import PROJECT_ROOT, display_path
 from .parser import parse_xml
+from .problem import Problem
 
 
 def _rng(xs):
@@ -85,15 +86,70 @@ def report(inst) -> None:
     print(f"{dict(Counter(g['type'] for g in inst.group_constraints))}")
 
 
+def difficulty_stats(inst, problem: Problem | None = None) -> tuple[dict, list[dict]]:
+    """Seberapa ketat instance: kelas yang bisa bentrok dan beban tiap ruang.
+
+    -> (ringkasan, baris per ruang). Beban "wajib" = jam/minggu kelas yang HANYA punya
+    ruang itu sebagai kandidat. Jendela waktu = gabungan semua slot kandidat waktu.
+    """
+    p = problem or Problem.from_instance(inst)
+    slot_min = 24 * 60 // inst.slots_per_day
+    in_pair = set(p.pair_i.tolist()) | set(p.pair_j.tolist())
+    fix_any = (p.fix_c1.sum(axis=1) > 0) | (p.fix_c2.reshape(p.n, -1).sum(axis=1) > 0)
+    inert = [i for i in range(p.n) if i not in in_pair and not fix_any[i]]
+
+    window = set()
+    for c in p.opt:
+        for t in c.times:
+            for d, bit in enumerate(t.days_str):
+                if bit == "1":
+                    window.update((d, s) for s in range(t.start, t.end))
+    window_h = len(window) * slot_min / 60
+
+    def weekly_hours(c):   # semua kandidat waktu sebuah kelas punya panjang & jumlah hari yang sama?
+        hrs = {t.length * slot_min * t.days_str.count("1") / 60 for t in c.times}
+        return max(hrs)    # kalau beda, ambil terbesar (batas atas beban)
+
+    rooms = []
+    for rid in sorted({r.room_id for c in p.opt for r in c.rooms if r.room_id},
+                      key=lambda r: (inst.rooms[r].capacity, r)):
+        cand = [c for c in p.opt if any(r.room_id == rid for r in c.rooms)]
+        only = [c for c in cand if c.n_room == 1]
+        need = sum(weekly_hours(c) for c in only)
+        rooms.append({"room": rid, "capacity": inst.rooms[rid].capacity, "candidate_classes": len(cand),
+                      "only_here_classes": len(only), "only_here_hours": need,
+                      "only_here_load": need / window_h})
+    summary = {"n_opt": p.n, "n_competing": p.n - len(inert), "n_inert": len(inert),
+               "inert_without_room": sum(p.opt[i].rooms[0].room_id is None for i in inert),
+               "n_pairs": len(p.pair_i), "n_pairs_total": p.n * (p.n - 1) // 2,
+               "window_hours": window_h}
+    return summary, rooms
+
+
+def report_difficulty(inst) -> None:
+    s, rooms = difficulty_stats(inst)
+    print("\n-- Tingkat kesulitan --")
+    print(f"Kelas dioptimasi                : {s['n_opt']}")
+    print(f"  bisa bentrok dengan kelas lain: {s['n_competing']}")
+    print(f"  tidak mungkin bentrok         : {s['n_inert']} (tanpa ruang: {s['inert_without_room']})")
+    print(f"Pasangan opt-opt yang bisa bentrok: {s['n_pairs']} dari {s['n_pairs_total']}")
+    print(f"Jendela waktu kandidat          : {s['window_hours']:.1f} jam/minggu")
+    print("Ruang | kap | kelas kandidat | kelas hanya di sini | jam wajib/minggu | beban wajib")
+    for r in rooms:
+        print(f"  {r['room']:>4} | {r['capacity']:>3} | {r['candidate_classes']:>3} | "
+              f"{r['only_here_classes']:>3} | {r['only_here_hours']:5.1f} | {r['only_here_load']:.0%}")
+
+
 def inspect_dataset(cfg: dict) -> str:
     inst = parse_xml(PROJECT_ROOT / cfg["data"]["raw_dir"] / cfg["data"]["instance_xml"])
     buf = io.StringIO()
     with redirect_stdout(buf):
         report(inst)
+        report_difficulty(inst)
     text = buf.getvalue()
     print(text)
     out = PROJECT_ROOT / cfg["results"]["dir"] / "dataset_stats.txt"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
-    print(f"[tersimpan] {out.relative_to(PROJECT_ROOT)}")
+    print(f"[tersimpan] {display_path(out)}")
     return text

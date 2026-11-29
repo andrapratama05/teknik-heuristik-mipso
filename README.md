@@ -27,13 +27,14 @@ uv run jupyter lab notebooks/hasil_dan_analisis.ipynb   # presentasi hasil (opsi
 | `src/mipso_uctp/parser.py` | XML UniTime v2.3 → kelas, kandidat waktu/ruang, dosen, mahasiswa, solusi |
 | `src/mipso_uctp/dataset_stats.py` | Statistik dataset hasil parsing |
 | `src/mipso_uctp/problem.py` | Overlap waktu, decode posisi, fitness C1/C2 (versi cepat + versi naive untuk test) |
+| `src/mipso_uctp/baseline.py` | Baseline pembanding: greedy konstruktif dan sampel jadwal acak |
 | `src/mipso_uctp/mipso.py` | Algoritma MIPSO (varian `mipso` dan `ppt_w`), plus `trace_mipso`/`explain_step` untuk demo (memakai loop dan rumus yang sama) |
 | `src/mipso_uctp/demo.py` | Instance mini 3 kelas untuk demo alur MIPSO di notebook |
 | `src/mipso_uctp/experiment.py` | Loop varian × M × seed, menyimpan hasil |
 | `src/mipso_uctp/visualize.py` | Gambar dari `results/` |
 | `scripts/01–04_*.py` | Pembungkus tipis untuk tiap tahap |
 | `notebooks/hasil_dan_analisis.ipynb` | Presentasi: demo MIPSO satu partikel, statistik dataset, grafik hasil, dan perbandingan pola dengan paper |
-| `tests/` | Unit test overlap, fitness (instance buatan tangan + solusi resmi UniTime), MIPSO |
+| `tests/` | Unit test overlap, fitness (instance buatan tangan + solusi resmi UniTime), MIPSO, baseline |
 | `data/raw/` | Zip dan XML hasil unduhan (tidak diubah, tidak di-commit) |
 | `results/dataset_stats.txt` | Statistik dataset |
 | `results/runs.csv` | Satu baris per run: variant, M, seed, success, best_F, C1, C2, iterations, time_s |
@@ -41,6 +42,7 @@ uv run jupyter lab notebooks/hasil_dan_analisis.ipynb   # presentasi hasil (opsi
 | `results/convergence/*.npz` | Kurva best F dan C1+C2 gbest per iterasi untuk tiap run |
 | `results/best_schedule.csv` | Jadwal gbest terbaik (kelas, dosen, hari, jam, ruang). Asal run-nya ada di `best_schedule_meta.json` |
 | `results/env.txt` | Spesifikasi mesin |
+| `results/baseline_runs.csv`, `baseline_summary.csv` | Hasil greedy per seed, plus ringkasan greedy dan 100.000 jadwal acak |
 | `results/figures/` | `fig1_convergence`, `fig2_boxplots`, `fig3_success_rate`, `fig4_time_pattern` |
 
 ## Dataset (hasil parsing, lihat `results/dataset_stats.txt`)
@@ -51,6 +53,15 @@ uv run jupyter lab notebooks/hasil_dan_analisis.ipynb   # presentasi hasil (opsi
 - 62 ruang dengan kapasitas 17–474. Ruang yang menjadi kandidat kelas dioptimasi hanya 12, kapasitas 17–61.
 - 31 dosen. Hanya 2 dosen yang mengajar >1 kelas.
 - **Kelas tetap hampir tidak memengaruhi fitness.** Kelas committed tidak punya dosen, dan ruangnya tidak beririsan dengan ruang kandidat. Satu-satunya pasangan optimasi–tetap yang bisa bentrok adalah lewat dosen yang sama. Hampir semua bentrok berasal dari C2.
+
+### Tingkat kesulitan instance (bagian "Tingkat kesulitan" di `results/dataset_stats.txt`)
+
+- **Hanya 76 dari 91 kelas yang benar-benar bersaing.** 15 kelas lainnya tidak butuh ruang (`nrRooms="0"`) dan tidak punya dosen, jadi secara matematis tidak mungkin bentrok. Dimensinya ikut dioptimasi, tapi tidak memengaruhi fitness. Di `best_schedule.csv` kelas ini tertulis `(tanpa ruang)`.
+- **Hanya 594 dari 4095 pasangan kelas yang bisa bentrok.** Pasangan lain tidak berbagi dosen maupun kandidat ruang.
+- **Ruangnya longgar.** Semua kandidat waktu berada dalam jendela 50 jam per minggu. Ruang terpadat (146) hanya wajib terisi 26 jam (52%), dan empat ruang besar (149, 152–154) tidak punya kelas yang wajib di sana.
+- **Tidak sepele untuk pencarian acak.** Dari 100.000 jadwal acak, tidak ada satu pun yang bebas bentrok. C1 + C2 minimum 5, median 18 (`results/baseline_summary.csv`).
+
+Kesimpulannya, instance ini relatif mudah untuk metode yang "mengerti" struktur jadwal, tapi tidak untuk pencarian buta.
 
 ## Hasil (dari `results/summary.csv`, 30 seed per M, T_max = 1000)
 
@@ -71,6 +82,23 @@ Pola yang terlihat:
 - **Kelayakan.** F = 1 *tidak selalu* tercapai. Success rate naik seiring M, lalu mendatar di M = 15–20.
 - **Waktu vs M** (`fig4_time_pattern.png`). Waktu per iterasi naik hampir linear terhadap M (1,90× pada M = 20), mirip tren paper (2,43×). Waktu total kita tidak naik monoton, karena run yang lebih cepat sukses juga lebih cepat berhenti.
 - **Efek "rem dobel".** `ppt_w` (χ dan w sekaligus) sukses lebih jarang di semua M dibanding `mipso`. Dari `fig1_convergence.png`, `ppt_w` cepat turun di awal tapi lebih cepat macet.
+
+### Baseline: heuristik konstruktif vs metaheuristik (dari `results/baseline_summary.csv`)
+
+Baseline greedy memakai strategi *most constrained first*, idenya sama dengan pewarnaan graf DSatur:
+- kelas dengan kombinasi kandidat paling sedikit ditempatkan duluan,
+- tiap kelas memilih (waktu, ruang) dengan bentrok paling sedikit terhadap kelas yang sudah ditempatkan,
+- seri dipecah acak per seed, satu lintasan, tanpa backtracking.
+
+Greedy memakai fungsi bentrok yang sama dengan fitness MIPSO, dan dijalankan dengan 30 seed yang sama.
+
+| Metode | Run | F = 1 tercapai | Rata-rata waktu |
+|---|---|---|---|
+| Greedy konstruktif | 30 | 100% | 0.0065 s |
+| MIPSO, M = 5–20 | 30 per M | 23–60% | 0.108–0.155 s |
+| Jadwal acak murni | 100.000 | 0% | – |
+
+Artinya, masalah yang selalu diselesaikan greedy dalam hitungan milidetik hanya diselesaikan MIPSO di sebagian run. Greedy bekerja langsung di struktur masalah: ia tahu kelas mana yang sulit dan kandidat mana yang bentrok. MIPSO bekerja di ruang angka kontinu yang tidak tahu apa-apa tentang jadwal (lihat keterbatasan lokalitas di bawah). Baseline ini **tidak mengubah** MIPSO yang direkonstruksi. Fungsinya hanya memberi titik acuan.
 
 ## Keputusan desain
 

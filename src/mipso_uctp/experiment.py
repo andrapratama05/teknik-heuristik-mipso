@@ -6,6 +6,8 @@ Output:
 - convergence/*.npz   : kurva per run (best F dan C1 + C2 gbest per iterasi)
 - best_schedule.csv   : jadwal gbest terbaik (+ best_schedule_meta.json)
 - env.txt             : spesifikasi mesin
+- baseline_runs.csv   : greedy konstruktif per seed
+- baseline_summary.csv: ringkasan greedy dan sampel jadwal acak
 
 Kurva di npz dipadding sampai T_max + 1 dengan nilai terakhir: setelah berhenti,
 gbest memang tidak berubah lagi, jadi padding ini tidak mengarang data.
@@ -21,7 +23,8 @@ import sys
 import numpy as np
 import pandas as pd
 
-from . import PROJECT_ROOT
+from . import PROJECT_ROOT, display_path
+from .baseline import greedy_schedule, random_sampling
 from .mipso import run_mipso
 from .parser import parse_xml
 from .problem import Problem
@@ -124,6 +127,43 @@ def export_best_schedule(cfg: dict, inst=None, problem=None) -> pd.DataFrame:
     return df
 
 
+# ------------------------------------------------------------------ baseline
+def run_baseline(cfg: dict, problem: Problem | None = None) -> pd.DataFrame:
+    """Greedy (seed sama dengan eksperimen MIPSO) + sampel jadwal acak."""
+    exp, bl = cfg["experiment"], cfg["baseline"]
+    out = PROJECT_ROOT / cfg["results"]["dir"]
+    out.mkdir(parents=True, exist_ok=True)
+    if problem is None:
+        inst = parse_xml(PROJECT_ROOT / cfg["data"]["raw_dir"] / cfg["data"]["instance_xml"])
+        problem = Problem.from_instance(inst)
+    seeds = [exp["seed_base"] + i for i in range(exp["n_seeds"])]
+
+    g = pd.DataFrame([
+        {"method": "greedy", "seed": r.seed, "success": r.success, "best_F": r.best_F,
+         "C1": r.C1, "C2": r.C2, "time_s": r.time_s}
+        for r in (greedy_schedule(problem, s) for s in seeds)
+    ])
+    g.to_csv(out / "baseline_runs.csv", index=False)
+    gc = g.C1 + g.C2
+
+    rc = random_sampling(problem, int(bl["random_samples"]), int(bl["random_seed"]),
+                         int(bl["random_batch"]))
+    summary = pd.DataFrame([
+        {"method": "greedy", "n": len(g), "success_rate": g.success.mean(),
+         "C_min": gc.min(), "C_median": gc.median(), "C_mean": gc.mean(), "C_max": gc.max(),
+         "time_mean_s": g.time_s.mean(), "time_median_s": g.time_s.median()},
+        {"method": "random", "n": len(rc), "success_rate": float((rc == 0).mean()),
+         "C_min": rc.min(), "C_median": float(np.median(rc)), "C_mean": rc.mean(),
+         "C_max": rc.max(), "time_mean_s": np.nan, "time_median_s": np.nan},
+    ])
+    summary.to_csv(out / "baseline_summary.csv", index=False, float_format="%.6g")
+    print(f"[greedy] success {g.success.sum()}/{len(g)}  C mean {gc.mean():.2f}  "
+          f"time mean {g.time_s.mean() * 1e3:.1f} ms")
+    print(f"[random] {len(rc)} jadwal: P(C=0) = {(rc == 0).mean():.6f}, C min {rc.min()}, "
+          f"median {np.median(rc):.0f}")
+    return summary
+
+
 # ------------------------------------------------------------------ utama
 def run_experiments(cfg: dict) -> pd.DataFrame:
     exp, params = cfg["experiment"], cfg["mipso"]
@@ -175,6 +215,8 @@ def run_experiments(cfg: dict) -> pd.DataFrame:
         (out / "best_schedule_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         export_best_schedule(cfg, inst, problem)
 
-    print(f"[tersimpan] {len(runs)} run -> {(out / 'runs.csv').relative_to(PROJECT_ROOT)}, summary.csv, "
+    print(f"[tersimpan] {len(runs)} run -> {display_path((out / 'runs.csv'))}, summary.csv, "
           f"convergence/, best_schedule.csv, env.txt")
+
+    run_baseline(cfg, problem)
     return runs

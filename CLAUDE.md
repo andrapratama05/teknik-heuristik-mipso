@@ -39,6 +39,8 @@ v ← clip(v, −K_d, K_d);  x ← clip(x + v, 0, K_d − 1);  indeks = round(x)
 
 **Eksperimen**: M ∈ {5, 10, 15, 20}, 30 seed per M. Waktu diukur dengan `time.perf_counter()` hanya pada bagian optimasi.
 
+**Baseline pembanding** (`baseline.py`): greedy konstruktif *most constrained first* (30 seed yang sama) dan sampel jadwal acak. Keduanya memakai fungsi bentrok yang sama dengan fitness. Baseline hanya titik acuan dan tidak boleh dipakai untuk mengubah MIPSO.
+
 ## Aturan kerja
 - Semua parameter ada di `config.yaml`. Tidak ada angka ajaib di kode.
 - Semua run harus reproducible: seed eksplisit, pakai `numpy.random.default_rng(seed)`, jangan pakai `np.random` global.

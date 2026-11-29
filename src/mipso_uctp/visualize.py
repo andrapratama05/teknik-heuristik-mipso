@@ -15,11 +15,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from . import PROJECT_ROOT
+from . import PROJECT_ROOT, display_path
 
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 LABEL = {"mipso": "MIPSO (constriction, tanpa w)", "ppt_w": "ppt_w (χ·[w·v + …])",
-         "paper": "Paper acuan (Swari dkk. 2022)"}
+         "paper": "Paper acuan (Swari dkk. 2022)", "greedy": "Greedy konstruktif (baseline)"}
 
 
 def _style():
@@ -37,7 +37,7 @@ def _style():
 def _save(fig, path, dpi):
     fig.savefig(path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
-    print(f"  -> {path.relative_to(PROJECT_ROOT)}")
+    print(f"  -> {display_path(path)}")
 
 
 def fig_convergence(conv_dir, variants, M_list, colors, path, dpi):
@@ -84,7 +84,8 @@ def fig_boxplots(runs, variants, M_list, colors, path, dpi):
     _save(fig, path, dpi)
 
 
-def fig_success(summary, variants, M_list, colors, path, dpi):
+def fig_success(summary, variants, M_list, colors, path, dpi, baseline=None):
+    """baseline: DataFrame baseline_summary.csv (opsional) -> garis acuan greedy."""
     fig, ax = plt.subplots(figsize=(6.5, 3.8))
     width = 0.8 / len(variants)
     for k, v in enumerate(variants):
@@ -96,10 +97,17 @@ def fig_success(summary, variants, M_list, colors, path, dpi):
         for x, y in zip(pos, vals):
             ax.text(x, y + 1.5, f"{y:.0f}%", ha="center", va="bottom", fontsize=8.5, color=INK2)
     ax.set_xticks(np.arange(len(M_list)), [f"M = {M}" for M in M_list])
+    if baseline is not None and (baseline.method == "greedy").any():
+        g = float(baseline.loc[baseline.method == "greedy", "success_rate"].iloc[0]) * 100
+        ax.axhline(g, color=colors["greedy"], linewidth=2, linestyle="--", label=LABEL["greedy"])
+        ax.annotate(f"greedy {g:.0f}%", (-0.55, g), xytext=(0, 4), textcoords="offset points",
+                    ha="left", va="bottom", fontsize=8.5, color=INK2)
     ax.set_ylabel("Run yang mencapai F = 1 (%)")
     ax.set_ylim(0, 110)
+    ax.set_xlim(-0.6, len(M_list) - 0.4)
+    ax.set_axisbelow(True)
     ax.grid(axis="x", visible=False)
-    ax.legend(loc="upper left")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.22), ncol=2)
     _save(fig, path, dpi)
 
 
@@ -195,5 +203,7 @@ def make_figures(cfg: dict) -> None:
 
     fig_convergence(res / "convergence", variants, M_list, colors, figdir / "fig1_convergence.png", dpi)
     fig_boxplots(runs, variants, M_list, colors, figdir / "fig2_boxplots.png", dpi)
-    fig_success(summary, variants, M_list, colors, figdir / "fig3_success_rate.png", dpi)
+    bpath = res / "baseline_summary.csv"
+    baseline = pd.read_csv(bpath) if bpath.exists() else None
+    fig_success(summary, variants, M_list, colors, figdir / "fig3_success_rate.png", dpi, baseline)
     fig_time_pattern(summary, cfg["paper"], colors, figdir / "fig4_time_pattern.png", dpi)

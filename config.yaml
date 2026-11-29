@@ -30,6 +30,12 @@ experiment:
   seed_base: 1000            # seed run ke-i = seed_base + i (sama untuk semua M & varian)
   best_schedule_variant: mipso
 
+# Baseline pembanding (src/mipso_uctp/baseline.py); seed greedy = seed eksperimen
+baseline:
+  random_samples: 100000   # jumlah jadwal acak murni
+  random_batch: 10000
+  random_seed: 1000
+
 # Demo alur MIPSO di notebook (instance mini dari src/mipso_uctp/demo.py)
 demo:
   M: 3            # minimal 2 supaya gbest bisa berbeda dari pbest partikel yang dilacak
@@ -47,6 +53,7 @@ figures:
     mipso: "#257de0"
     ppt_w: "#f47230"
     paper: "#00b894"
+    greedy: "#f2a600"
 
 results:
   dir: results
