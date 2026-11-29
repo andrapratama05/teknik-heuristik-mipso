@@ -25,6 +25,7 @@ import numpy as np
 from .parser import ClassInfo, Instance, TimeCand
 
 NO_ROOM = -1
+NO_ROOM_LABEL = "(tanpa ruang)"   # kelas dengan nrRooms="0" di XML
 
 
 def time_overlap(a: TimeCand, b: TimeCand) -> bool:
@@ -203,6 +204,6 @@ class Problem:
                 "days": "".join(d for d, b in zip(day_names, t.days_str) if b == "1"),
                 "start": hhmm(t.start),
                 "end": hhmm(t.end),
-                "room": room if room is not None else "-",
+                "room": room if room is not None else NO_ROOM_LABEL,
             })
         return rows

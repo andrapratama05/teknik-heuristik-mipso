@@ -102,6 +102,28 @@ def summarize(runs: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# ------------------------------------------------------------------ jadwal terbaik
+def export_best_schedule(cfg: dict, inst=None, problem=None) -> pd.DataFrame:
+    """Tulis results/best_schedule.csv dari best_schedule_meta.json + convergence/*.npz.
+
+    Tidak menjalankan ulang optimasi: indeks gbest diambil dari npz run yang tercatat di meta.
+    """
+    out = PROJECT_ROOT / cfg["results"]["dir"]
+    if inst is None:
+        inst = parse_xml(PROJECT_ROOT / cfg["data"]["raw_dir"] / cfg["data"]["instance_xml"])
+    problem = problem or Problem.from_instance(inst)
+    meta = json.loads((out / "best_schedule_meta.json").read_text(encoding="utf-8"))
+    d = np.load(out / "convergence" / f"{meta['variant']}_M{meta['M']}.npz")
+    k = int(np.flatnonzero(d["seeds"] == meta["seed"])[0])
+    t, r = d["best_t"][k], d["best_r"][k]
+    res = problem.conflicts(t, r)
+    if (int(res.C1[0]), int(res.C2[0])) != (meta["C1"], meta["C2"]):
+        raise RuntimeError("Jadwal di npz tidak cocok dengan best_schedule_meta.json")
+    df = pd.DataFrame(problem.schedule_rows(t, r, inst.slots_per_day))
+    df.to_csv(out / "best_schedule.csv", index=False)
+    return df
+
+
 # ------------------------------------------------------------------ utama
 def run_experiments(cfg: dict) -> pd.DataFrame:
     exp, params = cfg["experiment"], cfg["mipso"]
@@ -147,12 +169,11 @@ def run_experiments(cfg: dict) -> pd.DataFrame:
 
     if best is not None:
         r = best[1]
-        pd.DataFrame(problem.schedule_rows(r.best_t, r.best_r, inst.slots_per_day)).to_csv(
-            out / "best_schedule.csv", index=False)
         meta = {"variant": r.variant, "M": r.M, "seed": r.seed, "best_F": r.best_F,
                 "C1": r.C1, "C2": r.C2, "iterations": r.iterations,
                 "rule": "F tertinggi, lalu iterasi paling sedikit, lalu M & seed terkecil"}
         (out / "best_schedule_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        export_best_schedule(cfg, inst, problem)
 
     print(f"[tersimpan] {len(runs)} run -> {(out / 'runs.csv').relative_to(PROJECT_ROOT)}, summary.csv, "
           f"convergence/, best_schedule.csv, env.txt")
