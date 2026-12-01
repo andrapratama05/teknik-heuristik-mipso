@@ -2,6 +2,15 @@
 
 Tugas kelompok Teknik Heuristik, UPN "Veteran" Jawa Timur. Project ini merekonstruksi MIPSO dari Swari dkk. (2022, JANAPATI 11(2)) pada dataset UniTime Purdue Spring 2007 (Computer Science). Paper acuan tidak menjelaskan cara memetakan posisi partikel ke jadwal, jadi pemetaan itulah inti rekonstruksinya. Yang dibandingkan dengan paper adalah **pola** kinerjanya, bukan angka absolut.
 
+## Anggota Kelompok 2
+| No. | Nama | NPM |
+| --- | --- | --- |
+| 1. | Andra Pratama | 23081010112 |
+| 2. | Nadhira Ignasia | 23081010156 |
+| 3. | Syafira Nurul Hanifa | 23081010216 |
+| 4. | M.Akbar Darmawan | 23081010289 |
+| 5. | Muflichatur Rofiah | 23081010302 |
+
 ## Quick start
 
 ```bash
